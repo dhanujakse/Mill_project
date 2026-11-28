@@ -8197,7 +8197,6 @@ export function CompanySettingsView({ state, navigateTo, tenantInfo, refreshTena
   const [gstin, setGstin] = useState(profile.gstin || '');
   const [phone, setPhone] = useState(profile.phone || '');
   const [email, setEmail] = useState(profile.email || '');
-  const [summaryRecipients, setSummaryRecipients] = useState((profile.summaryRecipients || []).join(', '));
   const [saving, setSaving] = useState(false);
   const [supportBusy, setSupportBusy] = useState(false);
 
@@ -8212,7 +8211,6 @@ export function CompanySettingsView({ state, navigateTo, tenantInfo, refreshTena
     setGstin(p.gstin || '');
     setPhone(p.phone || '');
     setEmail(p.email || '');
-    setSummaryRecipients((p.summaryRecipients || []).join(', '));
   }, [tenantInfo]);
 
   useEffect(() => {
@@ -8232,8 +8230,7 @@ export function CompanySettingsView({ state, navigateTo, tenantInfo, refreshTena
         poSignatory,
         gstin,
         phone,
-        email,
-        summaryRecipients
+        email
       });
       await refreshTenantInfo();
       showToast('Saved', 'Company details updated. New POs will use them.', 'success');
@@ -8341,9 +8338,8 @@ export function CompanySettingsView({ state, navigateTo, tenantInfo, refreshTena
             <input className="form-control" type="email" value={email} onChange={e => setEmail(e.target.value)} maxLength={120} />
           </div>
           <div className="form-group">
-            <label>Extra daily summary WhatsApp numbers</label>
-            <input className="form-control" value={summaryRecipients} onChange={e => setSummaryRecipients(e.target.value)} placeholder="e.g. 9876543210, 9123456789" />
-            <div style={{ ...muted, marginTop: '4px' }}>Admins with a phone number already get the 9 AM summary. Add other numbers here, separated by commas.</div>
+            <label>9 AM WhatsApp summary</label>
+            <div style={muted}>Sent to every Main Admin and Sub Admin at the phone number on their profile (with WhatsApp alerts on). Change a number in User Management.</div>
           </div>
           <button type="submit" className="btn-orange" disabled={saving} style={{ width: '100%', padding: '12px' }}>{saving ? 'Saving...' : 'Save company details'}</button>
         </form>

@@ -808,10 +808,10 @@ async function run() {
       const s4Data = { id: s4OrderId, poNumber: 'PO-S4-444', supplierPhone: '+919876543210' };
       db.prepare(`
         INSERT INTO requests (id, status, data, po_wamid, po_sent_at, dispatch_date, reminders_sent, needs_call)
-        VALUES (?, 'Acknowledged', ?, 'wamid.s4', '2026-11-10 04:30:00', '2026-11-26', 0, 0)
+        VALUES (?, 'Acknowledged', ?, 'wamid.s4', '2026-11-10 04:30:00', '2030-01-01', 0, 0)
       `).run(s4OrderId, JSON.stringify(s4Data));
 
-      const day1 = new Date('2026-11-27T10:00:00+05:30');
+      const day1 = new Date('2030-01-02T10:00:00+05:30');
       // Run 1 on day 1
       await runMorningJobs({ force: false, now: day1 });
       const count1 = db.prepare("SELECT count(*) as c FROM whatsapp_messages WHERE order_id = ? AND trigger = 'overdue_reminder'").get(s4OrderId).c;
@@ -822,7 +822,7 @@ async function run() {
       const count2 = db.prepare("SELECT count(*) as c FROM whatsapp_messages WHERE order_id = ? AND trigger = 'overdue_reminder'").get(s4OrderId).c;
 
       // Run on day 2
-      const day2 = new Date('2026-11-28T10:00:00+05:30');
+      const day2 = new Date('2030-01-03T10:00:00+05:30');
       await runMorningJobs({ force: false, now: day2 });
       const count3 = db.prepare("SELECT count(*) as c FROM whatsapp_messages WHERE order_id = ? AND trigger = 'overdue_reminder'").get(s4OrderId).c;
 
@@ -1177,6 +1177,35 @@ async function run() {
       for (const id of ids) db.prepare('DELETE FROM requests WHERE id = ?').run(id);
     } catch (err) {
       record('Test S13: Daily summary matches app tabs', false, err.message);
+    }
+
+    // ------------------------------------------------------------------
+    // Test S14: META_SUMMARY_FIELDS puts each number in the template's own
+    // order (e.g. Requested added as the last line), and the summary goes only
+    // to Main/Sub Admins - never to DAILY_SUMMARY_RECIPIENTS numbers.
+    // ------------------------------------------------------------------
+    try {
+      const sample = { requested: 9, noResponse: 1, acknowledged: 2, bookedStatus: 3, received: 4, delayed: 5 };
+      process.env.META_SUMMARY_FIELDS = 'name, noResponse, acknowledged, booked, received, delayed, requested';
+      const ordered = buildDailySummaryParams('Test', sample).map(p => p.text).join(',');
+      process.env.META_SUMMARY_FIELDS = 'name,bogus';
+      let badRefused = false;
+      try { buildDailySummaryParams('Test', sample); } catch { badRefused = true; }
+      delete process.env.META_SUMMARY_FIELDS;
+
+      const extra = '919000000171';
+      const oldRecipients = process.env.DAILY_SUMMARY_RECIPIENTS;
+      process.env.DAILY_SUMMARY_RECIPIENTS = extra;
+      await runMorningJobs({ force: true });
+      if (oldRecipients === undefined) delete process.env.DAILY_SUMMARY_RECIPIENTS; else process.env.DAILY_SUMMARY_RECIPIENTS = oldRecipients;
+      const extraMsgs = db.prepare("SELECT count(*) AS c FROM whatsapp_messages WHERE to_number = ? AND trigger = 'daily_summary'").get(extra).c;
+      const subAdminMsgs = db.prepare("SELECT count(*) AS c FROM whatsapp_messages WHERE to_number = '919876543298' AND trigger = 'daily_summary'").get().c;
+
+      const passedS14 = ordered === 'Test,1,2,3,4,5,9' && badRefused && extraMsgs === 0 && subAdminMsgs >= 1;
+      record('Test S14: Summary numbers follow META_SUMMARY_FIELDS; sent only to Main/Sub Admins, not DAILY_SUMMARY_RECIPIENTS', passedS14,
+        passedS14 ? '' : JSON.stringify({ ordered, badRefused, extraMsgs, subAdminMsgs }));
+    } catch (err) {
+      record('Test S14: Summary order and recipients', false, err.message);
     }
 
   } finally {

@@ -9,8 +9,7 @@ import {
   getSupplierNameForOrder
 } from '../whatsapp.js';
 import { hasFeature, listTenants, tenantAccess } from '../platform.js';
-import { getCompanyProfile } from '../companyProfile.js';
-import { runWithTenant, isDefaultTenant, DEFAULT_TENANT_CODE } from '../tenantContext.js';
+import { runWithTenant, DEFAULT_TENANT_CODE } from '../tenantContext.js';
 
 let scheduledInstance = null;
 
@@ -265,6 +264,10 @@ export async function runMorningJobsForCurrentTenant({ force = false, now = new 
   let summariesSent = 0;
   const sentPhones = new Set();
 
+  // Only the company's Main Admins and Sub Admins, at the phone number saved on
+  // their own profile in the app. No other numbers (the old
+  // DAILY_SUMMARY_RECIPIENTS server setting and the Company page's extra
+  // numbers are no longer used).
   for (const user of users) {
     const role = (user.role || '').toLowerCase();
     const isAdmin = role === 'main admin' || role === 'sub admin' || role === 'admin';
@@ -294,27 +297,6 @@ export async function runMorningJobsForCurrentTenant({ force = false, now = new 
         summariesSent++;
       } catch (err) {
         console.error(`[Morning Jobs] Failed to send daily summary to ${user.username} (${phone}):`, err?.message || err);
-      }
-    }
-  }
-
-  // DAILY_SUMMARY_RECIPIENTS (server setting) is the default company's; every
-  // company can add numbers in its Company Profile.
-  const envRecipients = (summaryOn ? [
-    ...(isDefaultTenant() ? (process.env.DAILY_SUMMARY_RECIPIENTS || '').split(',') : []),
-    ...getCompanyProfile().summaryRecipients
-  ] : [])
-    .map(p => toDigitsOnly(p.trim()))
-    .filter(Boolean);
-
-  for (const recipientPhone of envRecipients) {
-    if (!sentPhones.has(recipientPhone)) {
-      try {
-        await sendDailySummary(recipientPhone, 'Admin', summaryStats, { trigger: 'daily_summary' });
-        sentPhones.add(recipientPhone);
-        summariesSent++;
-      } catch (err) {
-        console.error(`[Morning Jobs] Failed to send daily summary to env recipient (${recipientPhone}):`, err?.message || err);
       }
     }
   }

@@ -629,7 +629,28 @@ export const sendText = async (to, text, { replyToWamid, orderId, requestId } = 
 // {{1}} name, [Requested], No Response, Acknowledged, Booked, Received, Delayed.
 // META_SUMMARY_WITH_REQUESTED=1 is for a template that has the "Requested" line
 // (7 variables); without it, the older 6-variable template.
+//
+// META_SUMMARY_FIELDS overrides the order when the template's lines are in a
+// different order: a comma list of name, requested, noResponse, acknowledged,
+// booked, received, delayed - one per {{n}}, in {{1}}, {{2}}... order.
+// scripts/fix-daily-summary.ps1 works it out from the template text on Meta.
+export const SUMMARY_FIELD_VALUES = {
+  name: (firstName) => firstName || 'User',
+  requested: (_n, s) => s.requested ?? 0,
+  noResponse: (_n, s) => s.noResponse ?? 0,
+  acknowledged: (_n, s) => s.acknowledged ?? 0,
+  booked: (_n, s) => s.bookedStatus ?? 0,
+  received: (_n, s) => s.received ?? 0,
+  delayed: (_n, s) => s.delayed ?? 0
+};
+
 export const buildDailySummaryParams = (firstName, stats = {}) => {
+  const fields = (process.env.META_SUMMARY_FIELDS || '').split(',').map(f => f.trim()).filter(Boolean);
+  if (fields.length) {
+    const unknown = fields.filter(f => !SUMMARY_FIELD_VALUES[f]);
+    if (unknown.length) throw new Error(`META_SUMMARY_FIELDS has unknown field(s): ${unknown.join(', ')}`);
+    return fields.map(f => ({ type: 'text', text: String(SUMMARY_FIELD_VALUES[f](firstName, stats)) }));
+  }
   const withRequested = process.env.META_SUMMARY_WITH_REQUESTED === '1';
   const values = [
     firstName || 'User',
