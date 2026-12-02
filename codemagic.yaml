@@ -21,14 +21,19 @@ workflows:
       ios_signing:
         distribution_type: app_store
         bundle_identifier: tech.apranex.millmate
-      node: 22
+      node: 24.11.0
       xcode: latest
       vars:
         XCODE_PROJECT: ios/App/App.xcodeproj
         XCODE_SCHEME: App
     scripts:
       - name: Install packages
-        script: npm ci
+        script: |
+          node -v && npm -v
+          # The lock file is made on Windows; npm can leave out packages that are
+          # only used on other systems and then refuse 'npm ci'. Fall back to a
+          # normal install in that case instead of failing the build.
+          npm ci || { echo 'npm ci refused the lock file - running npm install instead'; npm install --no-audit --no-fund; }
       - name: Build the web app
         script: |
           # Same version stamp style as deploy.ps1, so the app knows which bundle it carries.
